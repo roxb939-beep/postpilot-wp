@@ -15,6 +15,7 @@ jobs:
       FTP_SERVER: ${{ secrets.FTP_SERVER }}
       FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
       FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      FTP_TLS_NAME: ${{ secrets.FTP_TLS_NAME }}
     steps:
       - uses: actions/checkout@v4
       - name: Unpack source
@@ -38,6 +39,20 @@ jobs:
             src/app/dist/latest.yml
           if-no-files-found: error
           retention-days: 30
+      - name: Show FTP certificate name (no password used)
+        if: env.FTP_SERVER != ''
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $c = [System.Net.Sockets.TcpClient]::new($env:FTP_SERVER, 21)
+          $s = $c.GetStream(); $r = [System.IO.StreamReader]::new($s); $w = [System.IO.StreamWriter]::new($s); $w.AutoFlush = $true
+          $null = $r.ReadLine(); $w.WriteLine('AUTH TLS'); $null = $r.ReadLine()
+          $ssl = [System.Net.Security.SslStream]::new($s, $false, { param($a, $cert, $b, $d) $true })
+          $ssl.AuthenticateAsClient($env:FTP_SERVER)
+          $x = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($ssl.RemoteCertificate)
+          Write-Host "CERT-SUBJECT: $($x.Subject)"
+          Write-Host "CERT-NAMES: $(($x.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.17' } | ForEach-Object { $_.Format($false) }))"
+          $c.Close()
       - name: Publish to toolsweb.org (users get "Update now")
         if: env.FTP_PASSWORD != ''
         shell: pwsh
@@ -46,7 +61,12 @@ jobs:
           $auth = "$($env:FTP_USERNAME):$($env:FTP_PASSWORD)"
           # Installer first, latest.yml last, so the app never sees a version whose file is missing.
           foreach ($f in @('PostPilotWP-Setup.exe', 'PostPilotWP-Setup.exe.blockmap', 'latest.yml')) {
-            curl.exe --fail --show-error --silent --ssl-reqd --retry 2 -T $f "ftp://$($env:FTP_SERVER)/$f" --user $auth
+            if ($env:FTP_TLS_NAME) {
+              # Connect to our server but check the certificate against its real name (full verification).
+              curl.exe --fail --show-error --silent --ssl-reqd --retry 2 --connect-to "$($env:FTP_TLS_NAME):21:$($env:FTP_SERVER):21" -T $f "ftp://$($env:FTP_TLS_NAME)/$f" --user $auth
+            } else {
+              curl.exe --fail --show-error --silent --ssl-reqd --retry 2 -T $f "ftp://$($env:FTP_SERVER)/$f" --user $auth
+            }
             if ($LASTEXITCODE -ne 0) { throw "Upload failed: $f" }
             Write-Host "Uploaded $f"
           }
