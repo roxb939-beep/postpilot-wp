@@ -1,0 +1,33 @@
+name: Build PostPilot WP (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['source.zip', '.github/workflows/build.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source
+        shell: pwsh
+        run: Expand-Archive -Path source.zip -DestinationPath src -Force
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        working-directory: src/app
+        run: npm install --no-audit --no-fund
+      - name: Build installer
+        working-directory: src/app
+        run: npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PostPilotWP-Setup
+          path: src/app/dist/PostPilotWP-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
