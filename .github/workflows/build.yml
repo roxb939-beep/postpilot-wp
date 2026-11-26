@@ -11,6 +11,10 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Unpack source
@@ -34,3 +38,15 @@ jobs:
             src/app/dist/latest.yml
           if-no-files-found: error
           retention-days: 30
+      - name: Publish to toolsweb.org (users get "Update now")
+        if: env.FTP_PASSWORD != ''
+        shell: pwsh
+        working-directory: src/app/dist
+        run: |
+          $auth = "$($env:FTP_USERNAME):$($env:FTP_PASSWORD)"
+          # Installer first, latest.yml last, so the app never sees a version whose file is missing.
+          foreach ($f in @('PostPilotWP-Setup.exe', 'PostPilotWP-Setup.exe.blockmap', 'latest.yml')) {
+            curl.exe --fail --show-error --silent --ssl-reqd --retry 2 -T $f "ftp://$($env:FTP_SERVER)/$f" --user $auth
+            if ($LASTEXITCODE -ne 0) { throw "Upload failed: $f" }
+            Write-Host "Uploaded $f"
+          }
