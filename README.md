@@ -64,4 +64,4 @@ Issues and pull requests are welcome. Please do not include real credentials, AP
 
 ## License
 
-All rights reserved for now. A license for this project is being confirmed; until a LICENSE file is added to this repository, no permission is granted to use, copy, modify, or distribute this software.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
